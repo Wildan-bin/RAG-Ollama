@@ -1,0 +1,19 @@
+# Dependensi & virtual environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Database Chroma (buat ulang dengan python indeks.py)
+chroma_db/
+
+# File rahasia
+.env
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+
+# Dokumen sumber internal (opsional: uncomment jika tidak ingin di-commit)
+# dokumen/
