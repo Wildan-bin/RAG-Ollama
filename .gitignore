@@ -15,5 +15,8 @@ chroma_db/
 .idea/
 .DS_Store
 
+# Dokumen
+Kebijakan_dan_Kepatuhan_Internal.docx
+
 # Dokumen sumber internal (opsional: uncomment jika tidak ingin di-commit)
 # dokumen/

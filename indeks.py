@@ -22,6 +22,13 @@ def potong_teks(teks, ukuran=UKURAN_CHUNK):
     if sekarang:
         chunks.append(sekarang)
     return chunks
+
+def baca_berkas(berkas: Path) -> str:
+    """Mengembalikan teks dari berbagai format file."""
+    if berkas.suffix.lower() == ".pdf":
+        from pypdf import PdfReader
+        return "\n\n".join(p.extract_text() or "" for p in PdfReader(berkas).pages)
+    return berkas.read_text(encoding="utf-8")  # .txt, .md, .csv, dll.
  
  
 client = chromadb.PersistentClient(path="chroma_db")
@@ -31,10 +38,10 @@ koleksi = client.get_or_create_collection(
     configuration={"hnsw": {"space": "cosine"}},
 )
  
-daftar_berkas = sorted(FOLDER_DOKUMEN.glob("*.txt")) + sorted(FOLDER_DOKUMEN.glob("*.md"))
+daftar_berkas = sorted(p for p in FOLDER_DOKUMEN.rglob("*") if p.is_file() and p.suffix.lower() in {".txt", ".md", ".pdf"})
  
 for berkas in daftar_berkas:
-    chunks = potong_teks(berkas.read_text(encoding="utf-8"))
+    chunks = potong_teks(baca_berkas(berkas))
     if not chunks:
         continue
  
