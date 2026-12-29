@@ -16,3 +16,12 @@ Sistem tanya-jawab dokumen menggunakan **Retrieval-Augmented Generation (RAG)** 
 2. Install dependensi python
     ````sh
     pip install -r requirements.txt
+
+## Cara Pakai
+1. Index dokumen:
+    ````sh
+    python indeks.py
+
+2. Tanya jawab AI:
+    ````sh
+    python tanya.py
