@@ -7,6 +7,8 @@ Setiap karyawan tetap mendapatkan cuti tahunan sebanyak 14 hari kerja. Pengajuan
 Perusahaan memberikan tunjangan internet sebesar Rp200.000 per bulan untuk karyawan yang bekerja dari rumah. Tunjangan ini dibayarkan bersama gaji setiap tanggal 25.
  
 Laptop kantor wajib memakai enkripsi disk dan kata sandi minimal 12 karakter. Jika laptop hilang, karyawan harus melapor ke tim IT paling lambat 1x24 jam melalui email it@tns.example.
+
+Laptop kantor tidak boleh digunakan untuk mendownload aplikasi dengan ukuran besar yang digunakan untuk kepentingan pribadi tanpa sepengetahuan atau izin dari project manajer atau penanggungjawab.
  
 Biaya perjalanan dinas diganti penuh oleh perusahaan. Klaim penggantian biaya diajukan paling lambat 14 hari setelah perjalanan selesai, dengan melampirkan foto struk atau kuitansi.
 
@@ -14,4 +16,3 @@ Terdapat beberapa fasilitas kantor yang bisa digunakan untuk mengembalikan energ
 
 Makanan di kantin kantor kewajibannya untuk dikonsumsi setidaknya sekali dalam seminggu untuk mempromosikan kesehatan dan kesegarana saat istirahat jam kerja.
 
-Terdapat slogan di kantor dimana jika seorang karyawan berhasil menyelesaikan deadline tugas lebih awal akan bisa meneriakkan kalimat 'sibal sekiya' dan mengambil satu minuman soda gratis selama 2 hari.
