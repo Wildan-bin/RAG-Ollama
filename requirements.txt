@@ -1,2 +1,4 @@
 chromadb
 ollama
+python-dotenv
+openai
