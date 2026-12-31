@@ -1,8 +1,13 @@
+import itertools
+import os
+import sys
+import threading
+import time
+
 import chromadb
 import ollama
-import os
-from openai import OpenAI
 from dotenv import load_dotenv
+from openai import OpenAI
 
 load_dotenv()  # memuat variabel dari .env ke os.environ
  
@@ -55,17 +60,43 @@ while True:
  
     # 3. Generation: minta model menjawab secara streaming
     print("AI: ", end="", flush=True)
+
+    # Spinner jalan di thread latar agar terminal tidak terlihat "hang"
+    # saat InferenceHub menahan seluruh respons (relay buffering) sebelum
+    # mengirim teks sekaligus. Berhenti begitu token teks pertama datang.
+    stop_animasi = threading.Event()
+
+    def animasi():
+        for c in itertools.cycle("|/-\\"):
+            if stop_animasi.is_set():
+                break
+            sys.stdout.write(f"\rAI: {c} menunggu jawaban...")
+            sys.stdout.flush()
+            time.sleep(0.08)
+        sys.stdout.write("\r" + " " * 30 + "\r")  # hapus baris spinner
+
+    t_animasi = threading.Thread(target=animasi, daemon=True)
+    t_animasi.start()
+
     stream = client_chat.chat.completions.create(
-        model=MODEL_CHAT,
-        messages=pesan,
-        temperature=0,
-        stream=True,
+        model=MODEL_CHAT, messages=pesan, temperature=0, stream=True,
     )
+    teks_penuh = ""
     for bagian in stream:
-            if not bagian.choices:  # beberapa provider kirim chunk kosong (mis. berisi usage di akhir)
-                continue
-            delta = bagian.choices[0].delta
-            if delta is None or not delta.content:
-                continue
-            print(delta.content, end="", flush=True)
+        if not bagian.choices:
+            continue
+        delta = bagian.choices[0].delta
+        if delta is None or not delta.content:
+            continue
+        # token teks pertama datang -> matikan spinner, mulai tampilkan jawaban
+        if not teks_penuh:
+            stop_animasi.set()
+            t_animasi.join(timeout=1)
+            sys.stdout.write("\rAI: ")
+            sys.stdout.flush()
+        teks_penuh += delta.content
+        print(delta.content, end="", flush=True)   # kalau ada teks, langsung tampil
+    stop_animasi.set()  # aman: pastikan spinner mati walau tidak ada teks sama sekali
+    t_animasi.join(timeout=1)
+    print()  # newline setelah jawaban
     print(f"\n(Sumber: {', '.join(sorted(set(sumber)))})")
