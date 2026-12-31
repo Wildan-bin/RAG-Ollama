@@ -21,9 +21,8 @@ PROMPT_SISTEM = (
     "1. Jawab dalam Bahasa Indonesia.\n"
     "2. Jawab singkat maksimal 3 kalimat.\n"
     "3. Sebutkan menurut dokumen yang mana jawaban yang anda berikan.\n"
-    "4. Jika ditanya anda model LLM apa, anda boleh menjawabnya dengan menyebutkan model yang digunakan untuk menjawab pertanyaan.\n"
-    # "4. Jika informasi tidak ada di konteks, jawab: 'Maaf Bos, informasi tersebut tidak ditemukan di dokumen.'\n"
-    # "5. Jangan pernah menambahkan informasi di luar konteks."
+    "4. Jika informasi tidak ada di konteks, jawab: 'Maaf Bos, informasi tersebut tidak ditemukan di dokumen.'\n"
+    "5. Jangan pernah menambahkan informasi di luar konteks."
 )
  
 client = chromadb.PersistentClient(path="chroma_db")
