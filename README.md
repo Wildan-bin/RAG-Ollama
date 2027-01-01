@@ -103,6 +103,7 @@ python tanya.py
 ## Fitur
 
 - Jawaban hanya berdasarkan konteks yang relevan dari dokumen
+- Pencarian bisa dibatasi ke satu dokumen dengan menyebut `@namafile` (mis. `jelaskan @panduan-karyawan.txt`)
 - Dukungan 2 model chat: API (OpenAI-compatible, bisa diganti lewat `MODEL_CHAT`) atau lokal `llama3.2`
 - Animasi spinner loading saat menunggu jawaban dari model chat
 - Jawaban streaming — teks langsung tampil begitu token pertama datang, tidak perlu menunggu seluruh respons selesai
