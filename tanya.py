@@ -50,15 +50,63 @@ daftar_sumber = sorted(
 )
 
 
-def pisahkan_sebutan(teks, daftar):
-    """Cari '@namafile' di pertanyaan. Kembalikan (pertanyaan_bersih, nama_file|None)."""
-    for nama in sorted(daftar, key=len, reverse=True):
-        for alias in {nama, Path(nama).stem}:
-            pola = r"(?<!\w)@" + re.escape(alias) + r"(?=\s|$|[,.;:!?])"
-            if re.search(pola, teks, flags=re.IGNORECASE):
-                bersih = re.sub(pola, "", teks, flags=re.IGNORECASE).strip()
-                return bersih, nama
-    return teks, None
+def _kunci(teks):
+    """Buang semua simbol/spasi dan kecilkan huruf."""
+    return re.sub(r"[^a-z0-9]", "", teks.lower())
+
+
+SAMBUNG = r"[\s\-_&.,/]*(?:(?:dan|and)[\s\-_&.,/]*)?"
+
+
+def pola_kandidat(alias):
+    """Pola regex longgar untuk alias, dari kata pertama sampai lengkap.
+
+    'Kebijakan & Kepatuhan Internal' menghasilkan pola untuk 'Kebijakan',
+    'Kebijakan Kepatuhan', dan 'Kebijakan Kepatuhan Internal'. Simbol, spasi,
+    dan kapitalisasi boleh ada atau tidak, sehingga @panduankaryawan,
+    @Panduan Karyawan, dan @panduan-karyawan.txt cocok semua.
+    """
+    bagian = [re.escape(b) for b in re.split(r"[^A-Za-z0-9]+", alias) if b]
+    return [
+        r"(?<!\w)@" + SAMBUNG.join(bagian[:i]) + r"(?=\s|$|[,.;:!?])"
+        for i in range(1, len(bagian) + 1)
+    ]
+
+
+def siapkan_alias(daftar):
+    """Daftar (alias, nama_asli) dari nama lengkap dan nama tanpa ekstensi."""
+    pasangan = []
+    for nama in daftar:
+        for bentuk in {nama, Path(nama).stem}:
+            if bentuk:
+                pasangan.append((bentuk, nama))
+    return pasangan
+
+
+def pisahkan_sebutan(teks, alias):
+    """Cari '@namafile' di pertanyaan, boleh disingkat.
+
+    Mengembalikan (pertanyaan_bersih, nama_file|None, kandidat_ambigu|None).
+    """
+    calon = []
+    for nama_alias, nama_asli in alias:
+        for pola in pola_kandidat(nama_alias):
+            cocok = re.search(pola, teks, flags=re.IGNORECASE)
+            if cocok and len(_kunci(cocok.group(0))) >= 3:
+                calon.append((len(cocok.group(0)), cocok.start(), cocok.end(), nama_asli))
+    if not calon:
+        return teks, None, None
+
+    terpanjang = max(c[0] for c in calon)
+    terbaik = [c for c in calon if c[0] == terpanjang]
+    dokumen = sorted({c[3] for c in terbaik})
+    if len(dokumen) > 1:
+        return teks, None, dokumen
+
+    bersih = (teks[:terbaik[0][1]] + teks[terbaik[0][2]:]).strip()
+    # buang sisa kata sambung/tanda baca di awal pertanyaan, mis. "@dok dan apa isinya"
+    bersih = re.sub(r"^(?:dan|and)\b[\s\-_&.,/]*", "", bersih, flags=re.IGNORECASE).strip()
+    return bersih, dokumen[0], None
 
 
 def perlu_rangkuman(teks):
@@ -67,9 +115,11 @@ def perlu_rangkuman(teks):
     return not (kata - KATA_UMUM)
 
 
+alias_sumber = siapkan_alias(daftar_sumber)
+
 print("Tanya apa saja tentang dokumen anda. Ketik 'keluar' untuk berhenti.")
 print(f"Dokumen tersedia: {', '.join(daftar_sumber)}")
-print("Sebutkan '@namafile' untuk membatasi pencarian ke satu dokumen.")
+print("Sebutkan '@namafile' (boleh disingkat, mis. @panduankaryawan) untuk membatasi pencarian ke satu dokumen.")
  
 while True:
     pertanyaan = input("\nAnda: ").strip()
@@ -79,7 +129,10 @@ while True:
         break
 
     pertanyaan_asli = pertanyaan
-    pertanyaan, sumber_dipilih = pisahkan_sebutan(pertanyaan, daftar_sumber)
+    pertanyaan, sumber_dipilih, kandidat = pisahkan_sebutan(pertanyaan, alias_sumber)
+    if kandidat:
+        print(f"Nama dokumen ambigu. Mungkin maksud Anda: {', '.join(kandidat)}")
+        continue
     if sumber_dipilih is None and re.search(r"(?<!\w)@\S+", pertanyaan_asli):
         print(f"Dokumen tidak dikenal. Tersedia: {', '.join(daftar_sumber)}")
         continue
