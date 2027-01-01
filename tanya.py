@@ -1,8 +1,10 @@
 import itertools
 import os
+import re
 import sys
 import threading
 import time
+from pathlib import Path
 
 import chromadb
 import ollama
@@ -14,6 +16,16 @@ load_dotenv()  # memuat variabel dari .env ke os.environ
 MODEL_EMBEDDING = "embeddinggemma"
 MODEL_CHAT = os.getenv("MODEL_CHAT", "deepseek-v4-flash")
 JUMLAH_CHUNK = 3
+MAKS_CHUNK_RANGKUMAN = 10
+
+# Kata yang tidak menyiratkan topik spesifik; dipakai untuk mendeteksi
+# permintaan "jelaskan @dokumen" yang berarti minta ringkasan seluruh isi.
+KATA_UMUM = {
+    "jelaskan", "mengenai", "tentang", "isi", "dokumen", "berkas", "file",
+    "apa", "itu", "saja", "dong", "ya", "tolong", "dan", "di", "dari",
+    "untuk", "yang", "adalah", "sebutkan", "rangkum", "rangkuman", "ringkas",
+    "ringkasan", "baca", "lihat", "cek", "semua", "keseluruhan", "isi",
+}
 
 client_chat = OpenAI(
     base_url="https://api.inferhub.dev/v1",
@@ -32,8 +44,32 @@ PROMPT_SISTEM = (
  
 client = chromadb.PersistentClient(path="chroma_db")
 koleksi = client.get_collection(name="dokumen", embedding_function=None)
- 
+
+daftar_sumber = sorted(
+    {m["sumber"] for m in koleksi.get(include=["metadatas"])["metadatas"] if m and "sumber" in m}
+)
+
+
+def pisahkan_sebutan(teks, daftar):
+    """Cari '@namafile' di pertanyaan. Kembalikan (pertanyaan_bersih, nama_file|None)."""
+    for nama in sorted(daftar, key=len, reverse=True):
+        for alias in {nama, Path(nama).stem}:
+            pola = r"(?<!\w)@" + re.escape(alias) + r"(?=\s|$|[,.;:!?])"
+            if re.search(pola, teks, flags=re.IGNORECASE):
+                bersih = re.sub(pola, "", teks, flags=re.IGNORECASE).strip()
+                return bersih, nama
+    return teks, None
+
+
+def perlu_rangkuman(teks):
+    """True jika sisa pertanyaan tidak menyebut topik apa pun (mis. 'jelaskan mengenai')."""
+    kata = set(re.findall(r"[a-z]+", teks.lower()))
+    return not (kata - KATA_UMUM)
+
+
 print("Tanya apa saja tentang dokumen anda. Ketik 'keluar' untuk berhenti.")
+print(f"Dokumen tersedia: {', '.join(daftar_sumber)}")
+print("Sebutkan '@namafile' untuk membatasi pencarian ke satu dokumen.")
  
 while True:
     pertanyaan = input("\nAnda: ").strip()
@@ -41,15 +77,40 @@ while True:
         continue
     if pertanyaan.lower() in ("keluar", "exit"):
         break
- 
+
+    pertanyaan_asli = pertanyaan
+    pertanyaan, sumber_dipilih = pisahkan_sebutan(pertanyaan, daftar_sumber)
+    if sumber_dipilih is None and re.search(r"(?<!\w)@\S+", pertanyaan_asli):
+        print(f"Dokumen tidak dikenal. Tersedia: {', '.join(daftar_sumber)}")
+        continue
+
     # 1. Retrieval: cari chunk yang paling mirip dengan pertanyaan
-    vektor = ollama.embed(model=MODEL_EMBEDDING, input=pertanyaan)
-    hasil = koleksi.query(
-        query_embeddings=vektor["embeddings"],
-        n_results=JUMLAH_CHUNK,
-    )
-    potongan = hasil["documents"][0]
-    sumber = [meta["sumber"] for meta in hasil["metadatas"][0]]
+    if sumber_dipilih and perlu_rangkuman(pertanyaan):
+        # "@namafile" tanpa topik -> pakai seluruh isi dokumen
+        print(f"(Membaca seluruh isi: {sumber_dipilih})")
+        isi = koleksi.get(
+            where={"sumber": sumber_dipilih}, include=["documents", "metadatas"]
+        )
+        potongan = isi["documents"][:MAKS_CHUNK_RANGKUMAN]
+        sumber = [meta["sumber"] for meta in isi["metadatas"][:MAKS_CHUNK_RANGKUMAN]]
+        pertanyaan = f"Rangkum isi dokumen {sumber_dipilih}."
+    else:
+        vektor = ollama.embed(model=MODEL_EMBEDDING, input=pertanyaan)
+        if sumber_dipilih:
+            jumlah = len(koleksi.get(where={"sumber": sumber_dipilih}, include=[])["ids"])
+            print(f"(Hanya mencari di: {sumber_dipilih})")
+            hasil = koleksi.query(
+                query_embeddings=vektor["embeddings"],
+                n_results=max(1, min(JUMLAH_CHUNK, jumlah)),
+                where={"sumber": sumber_dipilih},
+            )
+        else:
+            hasil = koleksi.query(
+                query_embeddings=vektor["embeddings"],
+                n_results=JUMLAH_CHUNK,
+            )
+        potongan = hasil["documents"][0]
+        sumber = [meta["sumber"] for meta in hasil["metadatas"][0]]
  
     # 2. Augmentation: sisipkan chunk tersebut ke dalam prompt
     konteks = "\n\n---\n\n".join(potongan)
