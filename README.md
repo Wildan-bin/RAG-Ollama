@@ -1,6 +1,6 @@
 # RAG-Ollama
 
-Sistem tanya-jawab dokumen menggunakan **Retrieval-Augmented Generation (RAG)** dengan [Ollama](https://ollama.com/) untuk embedding dan [ChromaDB](https://www.trychroma.com/) sebagai database vektor. Untuk model chat, ada **2 pilihan**: model **API** (OpenAI-compatible, default) atau model **lokal** `llama3.2`.
+Sistem tanya-jawab dokumen menggunakan **Retrieval-Augmented Generation (RAG)** dengan [Ollama](https://ollama.com/) untuk embedding dan [ChromaDB](https://www.trychroma.com/) sebagai database vektor. Untuk model chat, program menanyakan pilihan di awal: **1 = Ollama lokal `llama3.2`** (default) atau **2 = API** (OpenAI-compatible, `deepseek-v4-flash` via InferHub). Model bisa diganti kapan saja selama sesi berjalan — ketik `ganti model` atau `/model` di tengah tanya-jawab.
 
 Dokumen di folder `dokumen/` dipecah menjadi chunk, diubah menjadi vektor dengan Ollama, dan disimpan di database vektor ChromaDB. Saat ada pertanyaan, sistem mencari chunk yang paling mirip lalu menjadikannya konteks untuk model chat yang menjawab secara streaming.
 
@@ -43,9 +43,9 @@ Dokumen di folder `dokumen/` dipecah menjadi chunk, diubah menjadi vektor dengan
 
 ---
 
-## Skenario 1: Model Chat API (default)
+## Skenario 1: Model Chat API
 
-Model chat dipanggil melalui API OpenAI-compatible dari [InferHub](https://api.inferhub.dev). Cocok jika tidak ingin membebani komputer lokal.
+Model chat dipanggil melalui API OpenAI-compatible dari [InferHub](https://api.inferhub.dev). Cocok jika tidak ingin membebani komputer lokal. Dipilih dengan menekan **2** saat program dimulai.
 
 ### Konfigurasi
 
@@ -60,43 +60,54 @@ MODEL_CHAT=deepseek-v4-flash
 
 ### Cara Pakai
 
-```sh
-python tanya.py
-```
+1. Pilih model di awal program:
+
+    ```sh
+    python tanya.py
+    ```
+
+    ```
+    Pilih model chat:
+      1 = Ollama lokal (llama3.2)  [default]
+      2 = API (deepseek-v4-flash via InferHub)
+    Pilihan [1]: 2
+    ```
+
+2. Model API dipilih (**2**). `MODEL_CHAT` di `.env` bisa diganti dengan model lain yang didukung InferHub.
+
+3. Saat sesi berjalan, ketik `ganti model` (atau `/model`) lalu pilih `1`/`2` untuk berpindah model tanpa keluar dari program. Perubahan berlaku untuk pertanyaan berikutnya.
 
 Fitur yang berjalan: animasi spinner saat menunggu jawaban dan streaming respons langsung dari API.
 
 ---
 
-## Skenario 2: Model Chat Lokal llama3.2
+## Skenario 2: Model Chat Lokal llama3.2 (default)
 
-Model chat dijalankan langsung di mesin Anda via Ollama — tanpa perlu API key.
+Model chat dijalankan langsung di mesin Anda via Ollama — tanpa perlu API key. Dipilih dengan menekan **1** (atau langsung Enter) saat program dimulai.
 
 ### Konfigurasi
 
-1. Tarik model chat lokal:
+Tarik model chat lokal:
 
-    ```sh
-    ollama pull llama3.2
-    ```
-
-2. Ubah bagian *Generation* di `tanya.py`: ganti pemanggilan API dengan `ollama.chat`, dan set `MODEL_CHAT` ke model lokal:
-
-    ```python
-    MODEL_CHAT = "llama3.2"  # ganti nilai MODEL_CHAT di bagian atas tanya.py
-
-    # Ganti blok stream client_chat.chat.completions... dengan:
-    for bagian in ollama.chat(model=MODEL_CHAT, messages=pesan, stream=True):
-        print(bagian["message"]["content"], end="", flush=True)
-    ```
-
-    > Dengan model lokal, klien OpenAI (`client_chat`) dan file `.env` tidak diperlukan lagi.
+```sh
+ollama pull llama3.2
+```
 
 ### Cara Pakai
 
 ```sh
 python tanya.py
 ```
+
+```
+Pilih model chat:
+  1 = Ollama lokal (llama3.2)  [default]
+  2 = API (deepseek-v4-flash via InferHub)
+Pilihan [1]:        # Enter -> model lokal
+```
+
+> `.env` dan `INFERHUB_API_KEY` hanya dipakai untuk mode API; saat memakai model lokal tidak diperlukan.
+> Untuk berpindah model saat sesi berjalan, ketik `ganti model` atau `/model` di prompt `Anda:`.
 
 ---
 
@@ -105,6 +116,7 @@ python tanya.py
 - Jawaban hanya berdasarkan konteks yang relevan dari dokumen
 - Pencarian bisa dibatasi ke satu dokumen dengan menyebut `@namafile`; nama boleh disingkat tanpa simbol/ekstensi (mis. `@panduankaryawan`, `@Panduan Karyawan`, atau `@kebijakan`)
 - Dukungan 2 model chat: API (OpenAI-compatible, bisa diganti lewat `MODEL_CHAT`) atau lokal `llama3.2`
+- Ganti model saat sesi berjalan dengan mengetik `ganti model` atau `/model` di prompt `Anda:` — tanpa perlu keluar program
 - Animasi spinner loading saat menunggu jawaban dari model chat
 - Jawaban streaming — teks langsung tampil begitu token pertama datang, tidak perlu menunggu seluruh respons selesai
 - Sumber setiap jawaban ditampilkan setelah respons
