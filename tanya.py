@@ -148,7 +148,11 @@ while True:
         sumber = [meta["sumber"] for meta in isi["metadatas"][:MAKS_CHUNK_RANGKUMAN]]
         pertanyaan = f"Rangkum isi dokumen {sumber_dipilih}."
     else:
+        t0 = time.perf_counter()
         vektor = ollama.embed(model=MODEL_EMBEDDING, input=pertanyaan)
+        print(f"[{time.perf_counter()-t0:.2f}s] embed")
+
+        t1 = time.perf_counter()
         if sumber_dipilih:
             jumlah = len(koleksi.get(where={"sumber": sumber_dipilih}, include=[])["ids"])
             print(f"(Hanya mencari di: {sumber_dipilih})")
@@ -162,6 +166,7 @@ while True:
                 query_embeddings=vektor["embeddings"],
                 n_results=JUMLAH_CHUNK,
             )
+        print(f"[{time.perf_counter()-t1:.2f}s] query")
         potongan = hasil["documents"][0]
         sumber = [meta["sumber"] for meta in hasil["metadatas"][0]]
  
@@ -192,9 +197,11 @@ while True:
     t_animasi = threading.Thread(target=animasi, daemon=True)
     t_animasi.start()
 
+    t1 = time.perf_counter()
     stream = client_chat.chat.completions.create(
         model=MODEL_CHAT, messages=pesan, temperature=0, stream=True,
     )
+    print(f"[{time.perf_counter()-t1:.2f}s] TTFB API")
     teks_penuh = ""
     for bagian in stream:
         if not bagian.choices:
