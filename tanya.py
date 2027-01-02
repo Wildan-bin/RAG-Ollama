@@ -15,6 +15,7 @@ load_dotenv()  # memuat variabel dari .env ke os.environ
  
 MODEL_EMBEDDING = "embeddinggemma"
 MODEL_CHAT = os.getenv("MODEL_CHAT", "deepseek-v4-flash")
+MODEL_LOKAL = "llama3.2"
 JUMLAH_CHUNK = 3
 MAKS_CHUNK_RANGKUMAN = 10
 
@@ -115,7 +116,40 @@ def perlu_rangkuman(teks):
     return not (kata - KATA_UMUM)
 
 
+def ambil_teks(bagian):
+    """Ambil teks token dari satu chunk stream.
+
+    - Ollama versi baru: objek ChatResponse dengan atribut .message.content
+    - Ollama versi lama: dict {"message": {"content": ...}}
+    - API OpenAI-compatible: objek pydantic dengan .choices[0].delta.content
+    Mengembalikan None untuk chunk yang tidak memuat teks (mis. chunk usage-only).
+    """
+    if isinstance(bagian, dict):
+        pesan = bagian.get("message") or {}
+        return pesan.get("content")
+    pesan = getattr(bagian, "message", None)
+    if pesan is not None:
+        return getattr(pesan, "content", None)
+    if not getattr(bagian, "choices", None):
+        return None
+    delta = getattr(bagian.choices[0], "delta", None)
+    if delta is None:
+        return None
+    return getattr(delta, "content", None)
+
+
 alias_sumber = siapkan_alias(daftar_sumber)
+
+print("Pilih model chat:")
+print("  1 = Ollama lokal (llama3.2)  [default]")
+print("  2 = API (deepseek-v4-flash via InferHub)")
+print("Ketik 'ganti model' atau '/model' nanti untuk mengganti model saat tanya-jawab.")
+pilihan = input("Pilihan [1]: ").strip() or "1"
+pakai_api = pilihan == "2"
+if pilihan not in ("1", "2"):
+    print(f"Pilihan '{pilihan}' tidak dikenal, memakai default (Ollama lokal).")
+    pakai_api = False
+print(f"Model chat: {MODEL_CHAT + ' (API)' if pakai_api else MODEL_LOKAL + ' (lokal)'}")
 
 print("Tanya apa saja tentang dokumen anda. Ketik 'keluar' untuk berhenti.")
 print(f"Dokumen tersedia: {', '.join(daftar_sumber)}")
@@ -127,6 +161,11 @@ while True:
         continue
     if pertanyaan.lower() in ("keluar", "exit"):
         break
+    if pertanyaan.lower() in ("ganti model", "/model"):
+        pilih = input("Pilih 1 = lokal (llama3.2), 2 = API: ").strip()
+        pakai_api = (pilih == "2")
+        print(f"Model chat diganti: {MODEL_CHAT + ' (API)' if pakai_api else MODEL_LOKAL + ' (lokal)'}")
+        continue
 
     pertanyaan_asli = pertanyaan
     pertanyaan, sumber_dipilih, kandidat = pisahkan_sebutan(pertanyaan, alias_sumber)
@@ -198,16 +237,24 @@ while True:
     t_animasi.start()
 
     t1 = time.perf_counter()
-    stream = client_chat.chat.completions.create(
-        model=MODEL_CHAT, messages=pesan, temperature=0, stream=True,
-    )
-    print(f"[{time.perf_counter()-t1:.2f}s] TTFB API")
+    if pakai_api:
+        stream = client_chat.chat.completions.create(
+            model=MODEL_CHAT, messages=pesan, temperature=0, stream=True,
+        )
+    else:
+        try:
+            stream = ollama.chat(model=MODEL_LOKAL, messages=pesan, stream=True)
+        except Exception as e:
+            stop_animasi.set()
+            t_animasi.join(timeout=1)
+            print(f"\n(Gagal memanggil Ollama: {e}. Pastikan ollama serve berjalan dan model '{MODEL_LOKAL}' sudah di-pull.)")
+            continue
+    print(f"[{time.perf_counter()-t1:.2f}s] TTFB model")
+
     teks_penuh = ""
     for bagian in stream:
-        if not bagian.choices:
-            continue
-        delta = bagian.choices[0].delta
-        if delta is None or not delta.content:
+        konten = ambil_teks(bagian)
+        if not konten:
             continue
         # token teks pertama datang -> matikan spinner, mulai tampilkan jawaban
         if not teks_penuh:
@@ -215,9 +262,10 @@ while True:
             t_animasi.join(timeout=1)
             sys.stdout.write("\rAI: ")
             sys.stdout.flush()
-        teks_penuh += delta.content
-        print(delta.content, end="", flush=True)   # kalau ada teks, langsung tampil
+        teks_penuh += konten
+        print(konten, end="", flush=True)   # kalau ada teks, langsung tampil
     stop_animasi.set()  # aman: pastikan spinner mati walau tidak ada teks sama sekali
     t_animasi.join(timeout=1)
     print()  # newline setelah jawaban
     print(f"\n(Sumber: {', '.join(sorted(set(sumber)))})")
+
